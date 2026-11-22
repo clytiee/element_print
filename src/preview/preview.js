@@ -1008,6 +1008,10 @@ function quoteBoxVars(data, style) {
     st.borderW && st.borderStyle && st.borderStyle !== "none"
       ? `${st.borderW}px ${st.borderStyle} ${st.borderColor || "currentColor"}`
       : "0";
+  // 网页的引文缩进常常写在里面的段落上（p 的 margin-left），译文那格却只有纯文本容器，
+  // 所以把 p 的左右外边距折进 blockquote 的 padding，两边视觉一致
+  const plTotal = (st.pl || 0) + (st.pml || 0);
+  const prTotal = (st.pr || 0) + (st.pmr || 0);
   return [
     ["--ep-quote-size", data.sizePt ? data.sizePt + "pt" : "1em"],
     ["--ep-quote-lh", data.lineRatio ? String(data.lineRatio) : "inherit"],
@@ -1015,16 +1019,16 @@ function quoteBoxVars(data, style) {
     ["--ep-quote-mb", (style ? st.mb || 0 : data.paraAfter || 0) + "px"],
     ["--ep-quote-mr", (st.mr || 0) + "px"],
     ["--ep-quote-ml", (st.ml || 0) + "px"],
-    ["--ep-quote-pad", `${st.pt || 0}px ${st.pr || 0}px ${st.pb || 0}px ${st.pl || 0}px`],
+    ["--ep-quote-pad", `${st.pt || 0}px ${prTotal}px ${st.pb || 0}px ${plTotal}px`],
     ["--ep-quote-border", border],
     ["--ep-quote-bg", st.bg || "transparent"],
     ["--ep-quote-pbg", st.pbg || "transparent"],
     ["--ep-quote-ppad", `${st.ppt || 0}px ${st.ppr || 0}px ${st.ppb || 0}px ${st.ppl || 0}px`],
     ["--ep-quote-pmt", (st.pmt || 0) + "px"],
     ["--ep-quote-pmb", (st.pmb || 0) + "px"],
-    // 网页的引文缩进往往在段落上（p 的 margin-left），不是 blockquote 的 padding
-    ["--ep-quote-pml", (st.pml || 0) + "px"],
-    ["--ep-quote-pmr", (st.pmr || 0) + "px"],
+    // 左右外边距已经折进上面的 padding-left/right，段落上不再重复一份
+    ["--ep-quote-pml", "0"],
+    ["--ep-quote-pmr", "0"],
   ];
 }
 

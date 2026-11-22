@@ -1643,6 +1643,10 @@
         ppb: ps ? px(ps.paddingBottom) : 0,
         pmt: ps ? px(ps.marginTop) : 0,
         pmb: ps ? px(ps.marginBottom) : 0,
+        // 网页常用 p 的左右外边距做引文缩进：这层缩进要能带到译文那格，
+        // 译文里往往不是 <p> 而是纯文本容器，所以统一折进 blockquote 的 padding
+        pml: ps ? px(ps.marginLeft) : 0,
+        pmr: ps ? px(ps.marginRight) : 0,
       };
     }
     return { body, title: titleFont, heads, quote, quoteStyle };
