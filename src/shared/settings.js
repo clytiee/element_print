@@ -451,7 +451,7 @@ function normalizeLayout(raw, base) {
   if (raw.lineHeightMode === "fixed") base.lineHeightMode = "fixed";
 
   base.fontSize = clamp(raw.fontSize, 9, 20, base.fontSize);
-  base.lineHeight = clamp(raw.lineHeight, 1.2, 2.4, base.lineHeight);
+  base.lineHeight = clamp(raw.lineHeight, 1, 2.4, base.lineHeight);
   base.lineHeightFixed = clamp(raw.lineHeightFixed, 10, 40, base.lineHeightFixed);
   base.paraBefore = clamp(raw.paraBefore, 0, 40, base.paraBefore);
   base.paraAfter = clamp(raw.paraAfter, 0, 48, base.paraAfter);

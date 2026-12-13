@@ -1523,7 +1523,7 @@ function syncLineControl(cfg) {
   const s = state.settings;
   const fixed = s[cfg.modeKey] === "fixed";
   const el = $(cfg.rangeId);
-  const min = fixed ? 10 : 1.2;
+  const min = fixed ? 10 : 1;
   const max = fixed ? 40 : 2.4;
   const raw = fixed ? s[cfg.fixedKey] : s[cfg.ratioKey];
   // 固定档取不到有效磅值时，按「倍数 × 字号」回算，而不是掉到最小值 10pt
@@ -1555,7 +1555,7 @@ function bindLineControl(cfg) {
     } else {
       const fixedRaw = Number(s[cfg.fixedKey]);
       const fixedPt = Number.isFinite(fixedRaw) ? fixedRaw : ratio * size;
-      const val = Math.min(2.4, Math.max(1.2, Math.round((fixedPt / size) * 20) / 20));
+      const val = Math.min(2.4, Math.max(1, Math.round((fixedPt / size) * 20) / 20));
       update({ [cfg.modeKey]: "ratio", [cfg.ratioKey]: val });
     }
   };
@@ -3260,12 +3260,13 @@ function initReadPalette() {
 const READ_FONT_MIN = 9;
 const READ_FONT_MAX = 20;
 const READ_FONT_STEP = 1;
-const READ_LINE_MIN = 1.2;
+const READ_LINE_MIN = 1;
 const READ_LINE_MAX = 2.4;
 
 // 行距格 U 是字号和行距的唯一出口：U = round(字号 × 行距)（行距固定磅值时只看磅值）。
 // 真正需要夹住的是 U，字号/行距都从 U 反算，面板上显示的数才对得上网格
-const READ_U_MIN = 20;
+// 下限取「最小字号 × 最小行距」：9pt（12px）× 1 = 12px
+const READ_U_MIN = 12;
 const READ_U_MAX = 44;
 
 function unitOfSettings(s) {
@@ -4961,7 +4962,7 @@ function pageLayoutValues() {
   if (body.sizePt) out.fontSize = clamp(body.sizePt, 8, 18);
   if (body.lineRatio) {
     out.lineHeightMode = "ratio";
-    out.lineHeight = clamp(body.lineRatio, 1.2, 2.4);
+    out.lineHeight = clamp(body.lineRatio, 1, 2.4);
     // 固定磅值档的基准也换算好，切换到固定行距后同样不算「已修改」
     const fs = Number(out.fontSize) || clamp(body.sizePt || 12, 8, 18);
     out.lineHeightFixed = Math.min(40, Math.max(10, Math.round(out.lineHeight * fs * 2) / 2));
@@ -4975,7 +4976,7 @@ function pageLayoutValues() {
   if (title.sizePt) out.titleSize = clamp(title.sizePt, 12, 64);
   if (Number.isFinite(title.lineRatio)) {
     out.titleLineMode = "ratio";
-    out.titleLine = clamp(title.lineRatio, 1.2, 2.4);
+    out.titleLine = clamp(title.lineRatio, 1, 2.4);
     out.titleLineFixed = Math.min(60, Math.max(10, Math.round((Number(out.titleSize) || 22) * out.titleLine * 2) / 2));
   }
   if (Number.isFinite(title.paraBefore)) out.titleMt = clamp(title.paraBefore, 0, 24);
@@ -4988,7 +4989,7 @@ function pageLayoutValues() {
   if (head1.sizePt) out.h1Size = clamp(head1.sizePt, 8, 48);
   if (Number.isFinite(head1.lineRatio)) {
     out.h1LineMode = "ratio";
-    out.h1Line = clamp(head1.lineRatio, 1.2, 2.4);
+    out.h1Line = clamp(head1.lineRatio, 1, 2.4);
     out.h1LineFixed = Math.min(60, Math.max(10, Math.round((Number(out.h1Size) || 16) * out.h1Line * 2) / 2));
   }
   if (Number.isFinite(head1.paraBefore)) out.h1Mt = clamp(head1.paraBefore, 0, 24);
