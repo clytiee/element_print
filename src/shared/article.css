@@ -321,6 +321,34 @@
   widows: 2;
 }
 
+/* 站点适配摘回的头部块（如古文岛作者卡片）：与正文分开，简介不叠首行缩进 */
+.ep-body [data-ep-prelude] {
+  margin: 0 0 1.2em;
+}
+
+/* 统计行（「32篇诗文」「350条名句」）原本是竖排的两个胶囊，卡片里并成一行 */
+.ep-body [data-ep-stats] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2em 1.1em;
+}
+
+.ep-body [data-ep-stat] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.ep-body [data-ep-stat] img,
+.ep-body [data-ep-stat] a {
+  display: inline-block;
+}
+
+.ep-body [data-ep-prelude] p {
+  text-indent: 0;
+}
+
 /* 去图标模式：按抽取时打好的标记，把按钮类小图标连同其空外壳一起隐藏 */
 .ep-sheet.is-noicon [data-ep-icon],
 .ep-sheet.is-noicon [data-ep-icon-wrap],

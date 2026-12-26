@@ -560,9 +560,28 @@
 
     const holder = document.createElement("div");
     holder.innerHTML = article.content;
+    // 少数站点（古文岛/古诗文网的作者页）把作者卡片放在正文容器之外，展开全文后必然被
+    // Readability 的兄弟合并阈值排除。这类只能按站点单独摘，整块拼回正文最前
+    let preludeUsed = false;
+    try {
+      const prelude = window.ElementPrintExtract.sitePrelude(
+        article.textContent || "",
+        article.content || ""
+      );
+      if (prelude) {
+        holder.insertAdjacentHTML("afterbegin", prelude);
+        preludeUsed = true;
+      }
+    } catch (err) {
+      /* 站点适配失败不影响正文提取 */
+    }
     // Readability 会丢掉正文容器之外的首图（标题上方的题图及图注），这里补回正文开头。
     // 正文本身已经有靠前的图就不动，避免重复。
     let contentHtml = article.content || "";
+    if (preludeUsed) {
+      const preludeEl = holder.querySelector("[data-ep-prelude]");
+      if (preludeEl) contentHtml = preludeEl.outerHTML + contentHtml;
+    }
     try {
       if (!hasLeadMedia(holder)) {
         const leadHtml = window.ElementPrintExtract.leadImage(
@@ -612,8 +631,9 @@
       /* 解析失败就只用启发式 */
     }
     // 摘要就取 Readability 的 excerpt（首段兜底的那种不算，避免和正文重复）；
-    // 右键菜单关掉摘要时整条都不走，摘要译文也不必回页面找
-    const excerptText = noExcerpt ? "" : readabilityExcerpt(article);
+    // 右键菜单关掉摘要时整条都不走，摘要译文也不必回页面找。
+    // 站点适配已经摘回头部块（那类页面的 meta 描述往往就是块里的简介）时不再取摘要，否则同一段出现两次
+    const excerptText = noExcerpt || preludeUsed ? "" : readabilityExcerpt(article);
     const titleProbe = [];
     let payload;
     try {

@@ -25,7 +25,7 @@
   const KEEP_ATTRS = new Set([
     "href", "src", "alt", "title", "colspan", "rowspan", "start", "reversed",
     "value", "datetime", "lang", "dir", "cite", "scope", "width", "height",
-    "data-ep-display",
+    "data-ep-display", "data-ep-prelude", "data-ep-stats", "data-ep-stat",
   ]);
 
   // 抽取前只内嵌开头这几张（题图、正文第一张），其余保留外链，预览打开后由浏览器自己慢慢加载：
@@ -1901,6 +1901,8 @@
     const metaRemoved = new Set();
     const walkMeta = (node) => {
       Array.from(node.children).forEach((child) => {
+        // 站点适配摘回来的头部块是整个内容的一部分，名字行长得像作者行，别按重复作者行删掉
+        if (child.hasAttribute && child.hasAttribute("data-ep-prelude")) return;
         const text = normText(child.textContent);
         // 只把块级容器当成重复的作者/日期行删掉；段落内同名的内联链接、强调不能移除
         if (BLOCK_TAGS.has(child.tagName) && matchesMetaText(text, authorClean, pubDate)) {
@@ -2010,5 +2012,106 @@
     return id;
   }
 
-  window.ElementPrintExtract = { extract, savePayload, leadImage, findTitleNode };
+  /* ---------- 站点适配：头部块（站点规则，不做通用猜测） ---------- */
+
+  // 古文岛/古诗文网的作者页，作者卡片（h1 + 头像 + 朝代 + 篇数 + p.author-bio 简介）与正文是兄弟。
+  // 展开全文后正文块分量压倒性变大，Readability 的兄弟合并阈值（最强块分数 × 20%）随之抬高，
+  // 这张卡片就排在容器外了；不同作者页篇幅不同，命不命中全看分数比值，所以只能按站点单独摘。
+  // 摘法：整块取出来拼到正文最前，让它根本不参与 Readability 的打分。
+  const SITE_PRELUDE_RULES = [
+    {
+      host: /(^|\.)guwendao\.net$/i,
+      selectors: ["#sonsyuanwen"],
+      // 卡片尾部挂着收藏/复制/朗读/完善那条工具条，整条都不要
+      strip: [".tool"],
+    },
+    {
+      host: /(^|\.)gushiwen\.(cn|org)$/i,
+      selectors: ["#sonsyuanwen"],
+      strip: [".tool"],
+    },
+  ];
+
+  // 返回可直接拼在正文开头的 HTML；不适用时返回 ""
+  function sitePrelude(contentText, contentHtml) {
+    let rule = null;
+    try {
+      rule = SITE_PRELUDE_RULES.find((r) => r.host.test(location.hostname)) || null;
+    } catch {
+      return "";
+    }
+    if (!rule) return "";
+
+    for (const sel of rule.selectors) {
+      const src = document.querySelector(sel);
+      if (!src) continue;
+      const clone = src.cloneNode(true);
+      (rule.strip || []).forEach((s) => {
+        clone.querySelectorAll(s).forEach((n) => n.remove());
+      });
+      clone.querySelectorAll(DROP_SELECTOR).forEach((n) => n.remove());
+      clone.querySelectorAll("*").forEach((n) => {
+        if (UI_CLASS_RE.test(n.className || "")) n.remove();
+      });
+      // javascript: 链接（收藏、朗读这类按钮）留着会在预览页里点到，去掉标签只留内容
+      clone.querySelectorAll('a[href^="javascript:" i]').forEach((n) => {
+        n.replaceWith(...Array.from(n.childNodes));
+      });
+      // 标题槽已经有作者名/页面标题，卡片里的 h1 再抬一次会变成两级大标题；降成普通行保留名字
+      clone.querySelectorAll("h1").forEach((n) => {
+        const p = document.createElement("p");
+        Array.from(n.childNodes).forEach((c) => p.appendChild(c));
+        n.replaceWith(p);
+      });
+
+      // 正文里可能已经收了这张卡片的一部分（折叠态本来就能收进来，或者只收了简介那段），
+      // 整块再插一遍就重复了。所以逐段去重：正文里已有的段落从卡片里删掉，
+      // 剩下的头像、名字、篇数名句照旧插；连剩余部分正文里也有，就整块不插
+      const squash = (s) => String(s || "").replace(/\s+/g, "");
+      const body = squash(contentText);
+      if (body) {
+        clone.querySelectorAll("p").forEach((p) => {
+          const t = squash(p.textContent);
+          if (t.length >= 12 && body.includes(t.slice(0, 40))) p.remove();
+        });
+      }
+      const rest = normText(clone.textContent);
+      if (rest.length < 12) continue;
+      if (body && body.includes(squash(rest).slice(0, 10))) continue;
+
+      // 图片也要去重：正文已经收了同一张（头像这种最容易重），卡片里就别再放一份
+      const html = String(contentHtml || "");
+      if (html) {
+        const base = document.baseURI || location.href;
+        clone.querySelectorAll("img").forEach((img) => {
+          const raw = img.getAttribute("src") || "";
+          if (!raw) return;
+          if (html.includes(raw) || html.includes(absUrl(raw, base))) img.remove();
+        });
+      }
+
+      cleanAttributes(clone);
+      // 「32篇诗文」「350条名句」原本是两个带样式的胶囊 div，class 洗干净后就成了两个块、
+      // 竖着排。打标记让 CSS 把它们并成一行（标记属性在 KEEP_ATTRS 里，后面几轮清洗不会掉）
+      const STAT_RE = /^(\d+|[一二三四五六七八九十百两]+)(篇诗文|首诗文|篇作品|首作品|条名句|篇名句)$/;
+      const pills = Array.from(clone.querySelectorAll("a"))
+        .filter((a) => STAT_RE.test(normText(a.textContent).replace(/\s+/g, "")))
+        .map((a) => a.parentElement)
+        .filter(Boolean);
+      if (pills.length) {
+        const host = pills[0].parentElement;
+        if (host && pills.every((p) => p.parentElement === host)) {
+          host.setAttribute("data-ep-stats", "");
+          pills.forEach((p) => p.setAttribute("data-ep-stat", ""));
+        }
+      }
+      const wrap = document.createElement("div");
+      wrap.setAttribute("data-ep-prelude", "");
+      wrap.appendChild(clone);
+      return wrap.outerHTML;
+    }
+    return "";
+  }
+
+  window.ElementPrintExtract = { extract, savePayload, leadImage, findTitleNode, sitePrelude };
 })();
