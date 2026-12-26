@@ -261,6 +261,8 @@
   "titleHint": { "message": "点击要用作标题的块 · Esc 退出" },
   "imagesOffTitle": { "message": "当前隐藏图片：再点恢复显示图片" },
   "imagesOnTitle": { "message": "切换图片显示：无图时图片不参与排版与打印" },
+  "iconsOnTitle": { "message": "去图标：隐藏正文里的按钮类小图标（朗读、收藏、分享等）" },
+  "iconsOffTitle": { "message": "当前已隐藏图标：再点恢复" },
 
   "menuAutoChecked": { "message": "√ 整页提取" },
   "menuAuto": { "message": "整页提取（点击打开）" },

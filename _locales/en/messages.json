@@ -261,6 +261,8 @@
   "titleHint": { "message": "Click a block to use as the title · Esc to exit" },
   "imagesOffTitle": { "message": "Images are hidden; click again to restore them" },
   "imagesOnTitle": { "message": "Toggle image visibility; hidden images are excluded from layout and printing" },
+  "iconsOnTitle": { "message": "Hide icons: small button icons in the body (play, bookmark, share…)" },
+  "iconsOffTitle": { "message": "Icons are hidden; click again to restore" },
 
   "menuAutoChecked": { "message": "✓ Full-page extraction" },
   "menuAuto": { "message": "Full-page extraction (click to open)" },

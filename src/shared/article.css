@@ -321,6 +321,13 @@
   widows: 2;
 }
 
+/* 去图标模式：按抽取时打好的标记，把按钮类小图标连同其空外壳一起隐藏 */
+.ep-sheet.is-noicon [data-ep-icon],
+.ep-sheet.is-noicon [data-ep-icon-wrap],
+.ep-sheet.is-noicon [data-ep-icon-box] {
+  display: none !important;
+}
+
 /* 无图模式：隐藏正文里的图片与视频，只留文字 */
 .ep-sheet.is-noimg .ep-body img,
 .ep-sheet.is-noimg .ep-body video,

@@ -93,6 +93,7 @@ function applyStaticI18n() {
     trimBtn: "trimTitle",
     titleBtn: "titleTitle",
     imgBtn: "imgOnTitle",
+    iconBtn: "iconsOnTitle",
     restoreBtn: "restoreTitle",
     readBtn: "readModeTitle",
     readExit: "readModeExitTitle",
@@ -2906,6 +2907,23 @@ function setImagesHidden(on) {
   fit();
 }
 
+/* ---------- 去图标 ---------- */
+
+// 图标在抽取阶段就打了标记（data-ep-icon），这里只管按标记显隐：
+// 不删节点，再点一次就全回来
+let hideIcons = false;
+
+function setIconsHidden(on) {
+  hideIcons = on;
+  $("sheet").classList.toggle("is-noicon", on);
+  $("iconBtn").classList.toggle("is-on", on);
+  $("iconBtn").classList.toggle("is-off", on);
+  const iconTip = on ? t("iconsOffTitle") : t("iconsOnTitle");
+  $("iconBtn").title = iconTip;
+  $("iconBtn").setAttribute("aria-label", iconTip);
+  fit();
+}
+
 /* ---------- 恢复到初始状态 ---------- */
 
 // 把正文、混排层按最初提取的内容重建：删掉的块回来、改过的文字还原、图片重新显示。
@@ -2918,6 +2936,7 @@ async function restoreOriginal() {
   if (pickingTitle) setPickingTitle(false);
   render(payload);
   setImagesHidden(false);
+  setIconsHidden(false);
   biDone = false; // 译文缓存还在，重建对照只是重新取一遍已有结果
   if (biActive() || serialActive()) await refreshBilingual();
   else applySettings();
@@ -5405,6 +5424,7 @@ function bindControls() {
     setPickingTitle(!pickingTitle);
   });
   $("imgBtn").addEventListener("click", () => setImagesHidden(!hideImages));
+  $("iconBtn").addEventListener("click", () => setIconsHidden(!hideIcons));
   $("restoreBtn").addEventListener("click", () => {
     if (!window.confirm(t("restoreConfirm"))) return;
     restoreOriginal();

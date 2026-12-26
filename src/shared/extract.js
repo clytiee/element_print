@@ -109,6 +109,110 @@
     pruneEmpty(root);
   }
 
+  /* ---------- 小图标标记（预览页「去图标」按标记显隐） ---------- */
+
+  // 朗读、收藏、分享这类按钮图标多是 16–32px 的小位图，混进正文后很碍眼。
+  // 判定放抽取阶段：那时还拿得到原始 src 与原页面图片的自然尺寸（克隆节点里的图片没加载，量不出来）。
+  const ICON_MAX_PX = 32; // 两边都 ≤32px 才算图标（预览页按钮的阈值，用户定）
+  const ICON_ASPECT_MAX = 1.5; // 细长的分隔条、横幅不算方形图标
+  const ICON_URL_RE =
+    /(?:^|[/_.-])(icon|icons|logo|btn|button|sprite|arrow|play|pause|speaker|volume|share|star|thumb|qrcode|qr|wechat|weibo|favorite|bookmark|download)(?:[/_.-]|$)/i;
+  const ICON_ALT_RE =
+    /^(朗读|播放|收藏|分享|复制|展开|收起|评论|点赞|返回|上一页|下一页|搜索|关闭|更多|下载|编辑|删除|listen|play|pause|share|copy|expand|collapse|more|close|search|download)$/i;
+
+  // 原页面里同地址图片的自然尺寸。克隆节点上的图片还没加载，量不出来，只能回原页面查
+  function buildNaturalSizeMap() {
+    const map = new Map();
+    try {
+      const baseHref = document.baseURI || location.href;
+      document.querySelectorAll("img").forEach((img) => {
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        if (!w || !h) return;
+        const src = img.getAttribute("src") || img.currentSrc || "";
+        if (!src) return;
+        // 原值与绝对地址都存一份：克隆节点里可能是相对地址，也可能是改写后的绝对地址
+        if (!map.has(src)) map.set(src, [w, h]);
+        const key = absUrl(src, baseHref);
+        if (key && !map.has(key)) map.set(key, [w, h]);
+      });
+    } catch {
+      /* 量不到就只靠属性尺寸 */
+    }
+    return map;
+  }
+
+  function iconSize(img, sizeMap) {
+    const num = (v) => {
+      const n = parseFloat(v);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    let w = num(img.getAttribute("width"));
+    let h = num(img.getAttribute("height"));
+    if ((!w || !h) && sizeMap) {
+      const raw = img.getAttribute("src") || "";
+      const nat = sizeMap.get(raw) || sizeMap.get(absUrl(raw, document.baseURI));
+      if (nat) {
+        w = w || nat[0];
+        h = h || nat[1];
+      }
+    }
+    return [w, h];
+  }
+
+  function isIconImg(img, sizeMap) {
+    // 图注里的图是正文内容，再小也不当图标
+    if (img.closest("figure, figcaption")) return false;
+    const [w, h] = iconSize(img, sizeMap);
+    if (w && h) {
+      if (w > ICON_MAX_PX || h > ICON_MAX_PX) return false;
+      return Math.max(w, h) / Math.min(w, h) <= ICON_ASPECT_MAX;
+    }
+    // 尺寸未知时只认强信号：地址像图标，且 alt 为空或是控件词
+    const alt = normText(img.getAttribute("alt") || "");
+    if (alt && !ICON_ALT_RE.test(alt)) return false;
+    return ICON_URL_RE.test(img.getAttribute("src") || "");
+  }
+
+  // 给图标及其「只装着图标」的外壳打标：链接、随后变空的段落块一并标上，
+  // 预览页隐藏时不至于留下空白行。标记只加属性，不改结构，随时可整体恢复
+  function markIcons(root, sizeMap) {
+    if (!root) return;
+    const icons = Array.from(root.querySelectorAll("img")).filter((img) => isIconImg(img, sizeMap));
+    if (!icons.length) return;
+    icons.forEach((img) => img.setAttribute("data-ep-icon", ""));
+
+    // 块内除了已标记的图标外没有别的文字/媒体，才算「空壳」
+    const onlyIcons = (el) => {
+      if (normText(el.textContent)) return false;
+      return !Array.from(el.querySelectorAll("img, svg, video, canvas")).some(
+        (n) => !n.hasAttribute("data-ep-icon")
+      );
+    };
+
+    icons.forEach((img) => {
+      const link = img.closest("a");
+      const linkIsShell =
+        link &&
+        !normText(link.textContent) &&
+        !Array.from(link.querySelectorAll("img, svg, video")).some(
+          (n) => n !== img && !n.hasAttribute("data-ep-icon")
+        );
+      if (linkIsShell) link.setAttribute("data-ep-icon-wrap", "");
+      // 逐层上溯，把一路的空块都标上；遇到有正文的块就停
+      let node = img.parentElement;
+      while (node && node !== root && node !== document.body) {
+        if (!BLOCK_TAGS.has(node.tagName)) {
+          node = node.parentElement;
+          continue;
+        }
+        if (!onlyIcons(node)) break;
+        node.setAttribute("data-ep-icon-box", "");
+        node = node.parentElement;
+      }
+    });
+  }
+
   // 正文里的 h1–h6 统一成带级别类名的普通块：
   // 各网站对这些标签的含义并不一致（有的把 h1 留给刊头、有的用它当章节），
   // 所以预览页的样式不再认标签，只认「段落标题」这一个概念；级别仅作为数据留着，
@@ -1724,6 +1828,10 @@
       : "";
     cleanAttributes(clone);
     cleanAttributes(mixedClone);
+    // 洗属性之后才打图标标记：cleanAttributes 只留白名单属性，先打的会被抹掉
+    const iconSizeMap = buildNaturalSizeMap();
+    markIcons(clone, iconSizeMap);
+    markIcons(mixedClone, iconSizeMap);
     markMixedTranslations(mixedClone, mixedMarks);
 
     const explicitTitle = normText(opts.title || "");
