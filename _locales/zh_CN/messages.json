@@ -265,7 +265,14 @@
   "iconsOffTitle": { "message": "当前已隐藏图标：再点恢复" },
 
   "menuAutoChecked": { "message": "√ 整页提取" },
-  "menuAuto": { "message": "整页提取（点击打开）" },
+  "menuAuto": { "message": "整页提取（智能识别正文）" },
+  "menuMemory": { "message": "站点记忆（记住本站的选取）" },
+  "menuManual": { "message": "手动选取（只提这一次）" },
+  "siteMemoryPickHint": { "message": "站点记忆模式：本站还没有记忆，请点击要打印的元素（选完即记住本站）" },
+  "siteMemoryMiss": { "message": "记住的选取已失效，已改用整页提取" },
+  "siteMemoryBar": { "message": "本页用的是记住的选取：$1" },
+  "siteMemoryUseAuto": { "message": "改用整页提取" },
+  "siteMemoryForget": { "message": "忘记本站" },
   "menuSummaryOffChecked": { "message": "√ 摘要已关闭" },
   "menuSummaryOff": { "message": "关闭摘要" },
 

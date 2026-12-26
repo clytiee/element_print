@@ -214,6 +214,8 @@
         pageTitle: document.title,
         noExcerpt: await summaryDisabled(),
       });
+      const remembered = await rememberSite(node);
+      if (remembered) payload.siteMemory = remembered;
       await window.ElementPrintExtract.savePayload(payload);
       hideToast();
       teardown();
@@ -222,6 +224,30 @@
       showToast(t("extractFailedPrefix") + msg);
       finished = false;
       teardown();
+    }
+  }
+
+  // 站点记忆模式：这次选取顺手记住本站（同 host 的旧记忆会合并成更通用的前缀）
+  async function rememberSite(node) {
+    const mem = window.ElementPrintSiteMemory;
+    if (!mem || !(await inMemoryMode())) return null;
+    try {
+      const selector = mem.cssPath(node);
+      if (!selector) return null;
+      const saved = await mem.remember(location.href, selector);
+      return saved ? { selector, key: saved.key } : null;
+    } catch (err) {
+      console.warn("[Element Print] 写入站点记忆失败：", err);
+      return null;
+    }
+  }
+
+  async function inMemoryMode() {
+    try {
+      const got = await chrome.storage.local.get("ep:extract-mode");
+      return got["ep:extract-mode"] === "memory";
+    } catch {
+      return false;
     }
   }
 
@@ -250,6 +276,11 @@
 
   build();
   window[FLAG] = { dispose };
+
+  // 站点记忆模式下走进来 = 本站还没有记忆，提示一句：这次选取会被记住
+  inMemoryMode().then((on) => {
+    if (on && !finished) showToast(t("siteMemoryPickHint"), true);
+  });
 
   window.addEventListener("mousemove", onMove, true);
   window.addEventListener("pointerdown", swallow, true);

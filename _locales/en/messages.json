@@ -265,7 +265,14 @@
   "iconsOffTitle": { "message": "Icons are hidden; click again to restore" },
 
   "menuAutoChecked": { "message": "✓ Full-page extraction" },
-  "menuAuto": { "message": "Full-page extraction (click to open)" },
+  "menuAuto": { "message": "Full-page extraction (auto-detect the article)" },
+  "menuMemory": { "message": "Site memory (reuse this site's selection)" },
+  "menuManual": { "message": "Manual selection (this page only)" },
+  "siteMemoryPickHint": { "message": "Site memory: nothing remembered for this site yet — click the element to print (it will be remembered)" },
+  "siteMemoryMiss": { "message": "The remembered selection no longer matches this page — using full-page extraction" },
+  "siteMemoryBar": { "message": "Extracted with the remembered selection: $1" },
+  "siteMemoryUseAuto": { "message": "Use full-page extraction" },
+  "siteMemoryForget": { "message": "Forget this site" },
   "menuSummaryOff": { "message": "Turn off summary" },
   "menuSummaryOffChecked": { "message": "✓ Summary off" },
 

@@ -1039,6 +1039,11 @@
     s = s.replace(new RegExp("\\b\\d{1,2}\\s+(?:" + DATE_MONTH + ")\\s+\\d{4}\\b", "gi"), "");
     s = s.replace(new RegExp("(?:" + DATE_MONTH + ")\\s+" + DATE_ORDINAL + "(?!\\d)", "gi"), "");
     s = s.replace(/\b\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}[^\s]*)?\b/g, "");
+    // 「李清照 87篇诗文 685条名句」：站点把统计胶囊也放进了作者字段，作者只留名字
+    s = s.replace(
+      /[\s·,]*[\d一二三四五六七八九十百两]+\s*(?:篇诗文|首诗文|篇作品|首作品|条名句|篇名句)/g,
+      ""
+    );
     s = s.replace(/\s*[·,|]\s*$/, "").trim();
     return s;
   }
@@ -1809,6 +1814,7 @@
 
     clone.querySelectorAll(DROP_SELECTOR).forEach((n) => n.remove());
     cleanUiChrome(clone);
+    const siteNode = cleanSiteNode(clone);
     absolutize(clone, base);
     // 摘译文之前留一份未拆分的混排副本，供预览的「混排」视图还原原始内联中英交错
     const mixedClone = clone.cloneNode(true);
@@ -1829,6 +1835,10 @@
       : "";
     cleanAttributes(clone);
     cleanAttributes(mixedClone);
+    if (siteNode) {
+      markSiteCard(clone);
+      markSiteCard(mixedClone);
+    }
     // 洗属性之后才打图标标记：cleanAttributes 只留白名单属性，先打的会被抹掉
     const iconSizeMap = buildNaturalSizeMap();
     markIcons(clone, iconSizeMap);
@@ -1873,7 +1883,9 @@
 
     const pageMeta = readPageMeta();
     const visibleDate = extractDateText(opts.author) || readVisibleDate();
-    const authorClean = cleanAuthor(opts.author) || cleanAuthor(pageMeta.author);
+    let authorClean = cleanAuthor(opts.author) || cleanAuthor(pageMeta.author);
+    // 作者页这类页面标题就是作者名，作者行再写一遍纯属重复（如「李清照」标题 + 「李清照」作者行）
+    if (authorClean && normText(title) === authorClean) authorClean = "";
     const pubDate = visibleDate || opts.publishedTime || pageMeta.publishedTime;
     // 摘要直接来自调用方（Readability 的 excerpt）；论文页有 Abstract 容器时用摘要原文。
     // noExcerpt（右键菜单关掉摘要）时整条链路都不产出：既不取 meta，也不把可见的
@@ -2075,33 +2087,61 @@
       });
 
       cleanAttributes(clone);
-      // 「32篇诗文」「350条名句」原本是两个带样式的胶囊 div，class 洗干净后就成了两个块、
-      // 竖着排。打标记让 CSS 把它们并成一行（标记属性在 KEEP_ATTRS 里，后面几轮清洗不会掉）
-      const STAT_RE = /^(\d+|[一二三四五六七八九十百两]+)(篇诗文|首诗文|篇作品|首作品|条名句|篇名句)$/;
-      const pills = Array.from(clone.querySelectorAll("a"))
-        .filter((a) => STAT_RE.test(normText(a.textContent).replace(/\s+/g, "")))
-        .map((a) => a.parentElement)
-        .filter(Boolean);
-      if (pills.length) {
-        const host = pills[0].parentElement;
-        if (host && pills.every((p) => p.parentElement === host)) {
-          host.setAttribute("data-ep-stats", "");
-          pills.forEach((p) => p.setAttribute("data-ep-stat", ""));
-        }
-      }
-      // 头像在原站是浮在名字/统计左边的；class 洗掉后只剩两个 div，会竖排。
-      // 给头像容器和它的父容器打标记，CSS 把这一行恢复成「头像靠左、文字靠右」
-      const avatar = clone.querySelector('img[src*="authorImg"], img[width="52"]');
-      if (avatar && avatar.parentElement && avatar.parentElement.parentElement) {
-        avatar.parentElement.parentElement.setAttribute("data-ep-headsheet", "");
-        avatar.parentElement.setAttribute("data-ep-avatar", "");
-      }
+      markSiteCard(clone);
       const wrap = document.createElement("div");
       wrap.setAttribute("data-ep-prelude", "");
       wrap.appendChild(clone);
       return wrap.outerHTML;
     }
     return "";
+  }
+
+  // 作者卡片里的两处版式标记：统计行并一行、头像靠左。Prelude 拼回时和人工选取
+  // （站点记忆召回）同一个容器都会走这里，标记在 KEEP_ATTRS 里，后续清洗不会掉
+  function markSiteCard(root) {
+    // 「32篇诗文」「350条名句」原本是两个带样式的胶囊 div，class 洗干净后就成了两个块、
+    // 竖着排。打标记让 CSS 把它们并成一行
+    const STAT_RE = /^(\d+|[一二三四五六七八九十百两]+)(篇诗文|首诗文|篇作品|首作品|条名句|篇名句)$/;
+    const pills = Array.from(root.querySelectorAll("a"))
+      .filter((a) => STAT_RE.test(normText(a.textContent).replace(/\s+/g, "")))
+      .map((a) => a.parentElement)
+      .filter(Boolean);
+    if (pills.length) {
+      const host = pills[0].parentElement;
+      if (host && pills.every((p) => p.parentElement === host)) {
+        host.setAttribute("data-ep-stats", "");
+        pills.forEach((p) => p.setAttribute("data-ep-stat", ""));
+      }
+    }
+    // 头像在原站是浮在名字/统计左边的；class 洗掉后只剩两个 div，会竖排
+    const avatar = root.querySelector('img[src*="authorImg"], img[width="52"]');
+    if (avatar && avatar.parentElement && avatar.parentElement.parentElement) {
+      avatar.parentElement.parentElement.setAttribute("data-ep-headsheet", "");
+      avatar.parentElement.setAttribute("data-ep-avatar", "");
+    }
+  }
+
+  // 人工选取（含站点记忆召回）正好点到站点规则的容器时，按同一套规则清理：
+  // 去掉工具条、去掉javascript:按钮壳、给卡片打版式标记
+  function cleanSiteNode(node) {
+    const rule = siteRule();
+    if (!rule) return false;
+    let hit = false;
+    try {
+      hit = rule.selectors.some(
+        (sel) => node.matches(sel) || Boolean(node.querySelector(sel))
+      );
+    } catch {
+      return false;
+    }
+    if (!hit) return false;
+    (rule.strip || []).forEach((s) => {
+      node.querySelectorAll(s).forEach((n) => n.remove());
+    });
+    node.querySelectorAll('a[href^="javascript:" i]').forEach((n) => {
+      n.replaceWith(...Array.from(n.childNodes));
+    });
+    return true;
   }
 
   window.ElementPrintExtract = {

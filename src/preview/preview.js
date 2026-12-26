@@ -18,6 +18,7 @@ import {
   forgetProfile,
 } from "../shared/settings.js";
 import { QUOTES, QUOTES_EN } from "../shared/quotes.js";
+import "../shared/site-memory.js";
 
 const params = new URLSearchParams(location.search);
 const payloadId = params.get("id") || "";
@@ -547,6 +548,18 @@ function syncBiHint() {
   $("biHintOff").textContent = t("biHintOff");
 }
 
+// 站点记忆提示：本页是按记住的选取提取的，给一行说明 + 两个出口
+function syncMemHint(payload) {
+  const hint = $("memHint");
+  if (!hint) return;
+  const mem = payload && payload.siteMemory;
+  hint.hidden = !mem;
+  if (!mem) return;
+  $("memHintText").textContent = t("siteMemoryBar", [mem.selector || ""]);
+  $("memUseAuto").textContent = t("siteMemoryUseAuto");
+  $("memForget").textContent = t("siteMemoryForget");
+}
+
 function showError(text) {
   $("error").textContent = text;
   $("error").hidden = false;
@@ -661,6 +674,7 @@ function render(payload) {
   if (state.biProbe.blocks >= 4) console.info("[ep:bi-probe]", state.biProbe);
   biHintDismissed = false;
   syncBiHint();
+  syncMemHint(payload);
   // 语言判定后基线会随中英体例变化（缩进 / 段后 / 标题字体），
   // 需重算一遍虚线框与重置按钮，避免沿用默认 zh 基线的旧标记
   syncModifiedMarks();
@@ -5250,6 +5264,20 @@ function bindControls() {
   $("biHintOff").addEventListener("click", () => {
     biHintDismissed = true;
     syncBiHint();
+  });
+  // 站点记忆：改用整页提取 / 忘记本站
+  $("memUseAuto").addEventListener("click", async () => {
+    const src = state.payload && state.payload.sourceUrl;
+    if (src) {
+      await chrome.runtime.sendMessage({ type: "ep:reExtractAuto", sourceUrl: src }).catch(() => {});
+    }
+    $("memHint").hidden = true;
+  });
+  $("memForget").addEventListener("click", async () => {
+    const mem = state.payload && state.payload.siteMemory;
+    const api = globalThis.ElementPrintSiteMemory;
+    if (mem && mem.key && api) await api.forget(mem.key).catch(() => {});
+    $("memHint").hidden = true;
   });
   $("baiduAppId").addEventListener("input", (e) => update({ baiduAppId: e.target.value }));
   $("baiduKey").addEventListener("input", (e) => update({ baiduKey: e.target.value }));

@@ -517,7 +517,8 @@ body {
 .ep-app.is-reading .ep-hint,
 .ep-app.is-reading .ep-format,
 .ep-app.is-reading .ep-replace,
-.ep-app.is-reading .ep-biHint {
+.ep-app.is-reading .ep-biHint,
+.ep-app.is-reading .ep-memHint {
   display: none !important;
 }
 
@@ -1468,6 +1469,8 @@ input[type="range"] {
 
   .ep-panel,
   .ep-hint,
+  .ep-biHint,
+  .ep-memHint,
   .ep-toast {
     display: none !important;
   }

@@ -1,7 +1,20 @@
 // Service worker：工具栏按钮 / 右键菜单 → 注入选取器或自动提取；收到结果 → 打开预览窗口。
 
+import "./shared/site-memory.js";
+
 const PICKER_CSS = ["src/content/selector.css"];
-const PICKER_JS = ["src/shared/i18n.js", "src/shared/extract.js", "src/content/selector.js"];
+const PICKER_JS = [
+  "src/shared/i18n.js",
+  "src/shared/site-memory.js",
+  "src/shared/extract.js",
+  "src/content/selector.js",
+];
+const RECALL_JS = [
+  "src/shared/i18n.js",
+  "src/shared/site-memory.js",
+  "src/shared/extract.js",
+  "src/content/recall.js",
+];
 const AUTO_JS = [
   "src/shared/i18n.js",
   "src/shared/vendor/readability.js",
@@ -13,16 +26,21 @@ const HISTORY_URL = "src/history/history.html";
 const MODE_KEY = "ep:extract-mode";
 // 摘要开关：关掉后整体不识别摘要（提取阶段就不产出 excerpt），与预览里的「显示摘要」无关
 const SUMMARY_KEY = "ep:no-summary";
-const AUTO_MENU_ID = "ep-auto";
+const AUTO_MENU_ID = "ep-mode-auto";
+const MEMORY_MENU_ID = "ep-mode-memory";
+const MANUAL_MENU_ID = "ep-mode-manual";
 const SUMMARY_MENU_ID = "ep-no-summary";
 const HISTORY_MENU_ID = "ep-history";
+
+// 三种提取模式：整页提取（Readability）/ 站点记忆（有记忆就用记忆，没有就先选取）/ 手动选取
+const MODES = ["auto", "memory", "manual"];
 
 async function getMode() {
   try {
     const got = await chrome.storage.local.get(MODE_KEY);
-    return got[MODE_KEY] === "auto" ? "auto" : "manual";
+    return MODES.includes(got[MODE_KEY]) ? got[MODE_KEY] : "auto";
   } catch {
-    return "manual";
+    return "auto";
   }
 }
 
@@ -31,7 +49,7 @@ async function setMode(mode) {
 }
 
 function modeTitle(mode) {
-  const key = mode === "auto" ? "menuAutoChecked" : "menuAuto";
+  const key = mode === "auto" ? "menuAuto" : mode === "memory" ? "menuMemory" : "menuManual";
   return chrome.i18n.getMessage(key) || key;
 }
 
@@ -81,37 +99,99 @@ async function injectAuto(tab) {
   }
 }
 
+// 按记忆的 CSS 选择器直接取容器，不经过 Readability
+async function injectRecall(tab, selector, key) {
+  if (!tab || !tab.id || isInternalUrl(tab.url)) return;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (sel, memKey) => {
+        window.__epSiteSelector = sel;
+        window.__epSiteKey = memKey;
+      },
+      args: [selector, key || ""],
+    });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: RECALL_JS });
+  } catch (err) {
+    console.warn("[Element Print] 注入站点记忆失败：", err);
+  }
+}
+
+// 站点记忆模式：有记忆→直接按记忆取；没记忆→退到人工选取（选完由选取器写记忆）
+async function injectMemory(tab) {
+  if (!tab || !tab.id || isInternalUrl(tab.url)) return;
+  let entry = null;
+  try {
+    entry = await globalThis.ElementPrintSiteMemory.lookup(tab.url);
+  } catch (err) {
+    console.warn("[Element Print] 读取站点记忆失败：", err);
+  }
+  if (entry) return injectRecall(tab, entry.selector, entry.key);
+  return injectManual(tab);
+}
+
 chrome.action.onClicked.addListener(async (tab) => {
   const mode = await getMode();
   if (mode === "auto") return injectAuto(tab);
+  if (mode === "memory") return injectMemory(tab);
   return injectManual(tab);
 });
 
-// 图标右键菜单：提取模式开关 + 摘要开关 + 历史记录
-async function buildMenus() {
-  await chrome.contextMenus.removeAll();
-  const mode = await getMode();
-  const noSummary = await getNoSummary();
-  chrome.contextMenus.create({
-    id: AUTO_MENU_ID,
-    title: modeTitle(mode),
-    contexts: ["action"],
+// 图标右键菜单：提取模式（三选一）+ 摘要开关 + 历史记录
+// 顶层启动和 onInstalled/onStartup 都会调到这里，必须串行且只建一次：
+// 两次 removeAll/create 交错就会撞出 "Cannot create item with duplicate id"
+let menusReady = false;
+let menusBuilding = null;
+function buildMenus() {
+  if (menusReady) return Promise.resolve();
+  if (menusBuilding) return menusBuilding;
+  menusBuilding = (async () => {
+    await chrome.contextMenus.removeAll();
+    const mode = await getMode();
+    const noSummary = await getNoSummary();
+    for (const [id, key] of [
+      [AUTO_MENU_ID, "auto"],
+      [MEMORY_MENU_ID, "memory"],
+      [MANUAL_MENU_ID, "manual"],
+    ]) {
+      chrome.contextMenus.create({
+        id,
+        title: modeTitle(key),
+        type: "radio",
+        checked: mode === key,
+        contexts: ["action"],
+      });
+    }
+    chrome.contextMenus.create({
+      id: SUMMARY_MENU_ID,
+      title: summaryTitle(noSummary),
+      contexts: ["action"],
+    });
+    chrome.contextMenus.create({
+      id: HISTORY_MENU_ID,
+      title: bt("menuHistory"),
+      contexts: ["action"],
+    });
+    menusReady = true;
+  })().finally(() => {
+    menusBuilding = null;
   });
-  chrome.contextMenus.create({
-    id: SUMMARY_MENU_ID,
-    title: summaryTitle(noSummary),
-    contexts: ["action"],
-  });
-  chrome.contextMenus.create({
-    id: HISTORY_MENU_ID,
-    title: bt("menuHistory"),
-    contexts: ["action"],
-  });
+  return menusBuilding;
 }
+
+// Service Worker 每次启动都重建一遍：开发时重载扩展不一定会触发 onInstalled，
+// 旧版本留下的菜单项（比如以前的单项切换）也会因此被清掉
+buildMenus().catch(() => {});
 
 chrome.runtime.onInstalled.addListener(() => {
   buildMenus().catch(() => {});
 });
+
+const MODE_MENU_KEYS = {
+  [AUTO_MENU_ID]: "auto",
+  [MEMORY_MENU_ID]: "memory",
+  [MANUAL_MENU_ID]: "manual",
+};
 
 chrome.contextMenus.onClicked.addListener(async (info) => {
   if (info.menuItemId === HISTORY_MENU_ID) {
@@ -124,11 +204,8 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
     await chrome.contextMenus.update(SUMMARY_MENU_ID, { title: summaryTitle(off) });
     return;
   }
-  if (info.menuItemId !== AUTO_MENU_ID) return;
-  const current = await getMode();
-  const next = current === "auto" ? "manual" : "auto";
-  await setMode(next);
-  await chrome.contextMenus.update(AUTO_MENU_ID, { title: modeTitle(next) });
+  const next = MODE_MENU_KEYS[info.menuItemId];
+  if (next) await setMode(next);
 });
 
 chrome.runtime.onStartup.addListener(async () => {
@@ -148,6 +225,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     translateTexts(msg)
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true;
+  }
+  if (msg && msg.type === "ep:memoryMiss") {
+    // 记忆里的选择器在页面上找不到了（站点改版）：退回整页提取，别再卡住
+    if (sender.tab) injectAuto(sender.tab);
+    return false;
+  }
+  if (msg && msg.type === "ep:reExtractAuto") {
+    // 预览页上的「改用整页提取」：按来源网址找到原标签页重新提取
+    chrome.tabs
+      .query({ url: msg.sourceUrl })
+      .then((tabs) => {
+        if (tabs && tabs[0]) injectAuto(tabs[0]);
+        sendResponse({ ok: !!(tabs && tabs[0]) });
+      })
+      .catch((err) => sendResponse({ ok: false, error: String(err) }));
     return true;
   }
   if (msg && msg.type === "ep:closePreview") {
