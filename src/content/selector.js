@@ -193,6 +193,16 @@
     if (ui.toast) ui.toast.classList.remove("is-on");
   }
 
+  // 图标右键菜单的「关闭摘要」：手动选取时也照办，不能只在整页识别里生效
+  async function summaryDisabled() {
+    try {
+      const got = await chrome.storage.local.get("ep:no-summary");
+      return got["ep:no-summary"] === true;
+    } catch {
+      return false;
+    }
+  }
+
   async function capture(node) {
     if (finished) return;
     finished = true;
@@ -202,6 +212,7 @@
       const payload = await window.ElementPrintExtract.extract(node, {
         sourceUrl: location.href,
         pageTitle: document.title,
+        noExcerpt: await summaryDisabled(),
       });
       await window.ElementPrintExtract.savePayload(payload);
       hideToast();

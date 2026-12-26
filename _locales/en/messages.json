@@ -264,6 +264,8 @@
 
   "menuAutoChecked": { "message": "✓ Full-page extraction" },
   "menuAuto": { "message": "Full-page extraction (click to open)" },
+  "menuSummaryOff": { "message": "Turn off summary" },
+  "menuSummaryOffChecked": { "message": "✓ Summary off" },
 
   "pickerHint": { "message": "Click the element to print · ↑ parent / ↓ pointer · Esc to exit" },
   "pickerExit": { "message": "Exit" },

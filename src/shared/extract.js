@@ -168,6 +168,46 @@
     walk(origRoot, cloneRoot);
   }
 
+  // 「展开阅读全文」这类手风琴，站点会把折叠层和全文层两层都留在 DOM 里，只切 display：
+  // 展开后折叠层（`#fanyi1541`）只是 display:none，内容还在。手动选区若把整个容器选进来，
+  // 隐藏的折叠层会和全文层一起被抓走，同一段落出现两遍。所以抽取前按原页面计算样式
+  // 把整块隐藏的子树丢掉（只认 display:none 与 [hidden]，不看 visibility，
+  // 整页提取时 holder 本身挂着 visibility:hidden，按它判断会把正文全删光）。
+  function dropHiddenNodes(origRoot, cloneRoot, styleRoot) {
+    // styleRoot 可能是 Document，也可能是手动选取时的普通元素节点（没有 getElementById）
+    const doc = styleRoot && styleRoot.ownerDocument ? styleRoot.ownerDocument : styleRoot;
+    const isHidden = (el) => {
+      if (el.hasAttribute && el.hasAttribute("hidden")) return true;
+      try {
+        return getComputedStyle(el).display === "none";
+      } catch {
+        return false;
+      }
+    };
+    const walk = (orig, clone) => {
+      const origChildren = Array.from(orig.children || []);
+      const cloneChildren = Array.from(clone.children || []);
+      // 从后往前处理：删掉子节点不影响前面节点的下标对应关系
+      for (let i = origChildren.length - 1; i >= 0; i -= 1) {
+        const child = origChildren[i];
+        const copy = cloneChildren[i];
+        if (!copy) continue;
+        // 整页提取时正文是离屏副本，回原页面按 id 找同一个节点取真实样式
+        let source = child;
+        if (doc && child.id && typeof doc.getElementById === "function") {
+          const matched = doc.getElementById(child.id);
+          if (matched) source = matched;
+        }
+        if (isHidden(source)) {
+          copy.remove();
+          continue;
+        }
+        walk(child, copy);
+      }
+    };
+    walk(origRoot, cloneRoot);
+  }
+
   function beforeMarkText(el, root) {
     const block = nearestBlock(el, root);
     const range = document.createRange();
@@ -1659,6 +1699,8 @@
     const base = opts.sourceUrl || location.href;
     const clone = el.cloneNode(true);
     markInlineDisplay(el, clone, opts.styleRoot || el);
+    // 折叠层与全文层同时在 DOM 里时，只留看得见的那层
+    dropHiddenNodes(el, clone, opts.styleRoot || el);
 
     clone.querySelectorAll(DROP_SELECTOR).forEach((n) => n.remove());
     cleanUiChrome(clone);
@@ -1724,10 +1766,13 @@
     const visibleDate = extractDateText(opts.author) || readVisibleDate();
     const authorClean = cleanAuthor(opts.author) || cleanAuthor(pageMeta.author);
     const pubDate = visibleDate || opts.publishedTime || pageMeta.publishedTime;
-    // 摘要直接来自调用方（Readability 的 excerpt）；论文页有 Abstract 容器时用摘要原文
-    let excerptText = normText(opts.excerpt || "");
+    // 摘要直接来自调用方（Readability 的 excerpt）；论文页有 Abstract 容器时用摘要原文。
+    // noExcerpt（右键菜单关掉摘要）时整条链路都不产出：既不取 meta，也不把可见的
+    // Abstract 段提为导语——那样反而会把它从正文里删掉，正文就少了一段
+    const noExcerpt = Boolean(opts.noExcerpt);
+    let excerptText = noExcerpt ? "" : normText(opts.excerpt || "");
     const abstractText = abstractNode ? normText(abstractNode.textContent) : "";
-    if (abstractText) excerptText = abstractText;
+    if (abstractText && !noExcerpt) excerptText = abstractText;
     // 站点把整篇正文塞进 meta 时，摘要会和正文大段重复；正文里已经有的就不显示
     if (excerptText && excerptText.length > 200) {
       const bodyPlain = normText(clone.textContent || "");

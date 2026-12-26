@@ -11,7 +11,10 @@ const AUTO_JS = [
 const PREVIEW_URL = "src/preview/preview.html";
 const HISTORY_URL = "src/history/history.html";
 const MODE_KEY = "ep:extract-mode";
+// 摘要开关：关掉后整体不识别摘要（提取阶段就不产出 excerpt），与预览里的「显示摘要」无关
+const SUMMARY_KEY = "ep:no-summary";
 const AUTO_MENU_ID = "ep-auto";
+const SUMMARY_MENU_ID = "ep-no-summary";
 const HISTORY_MENU_ID = "ep-history";
 
 async function getMode() {
@@ -29,6 +32,24 @@ async function setMode(mode) {
 
 function modeTitle(mode) {
   const key = mode === "auto" ? "menuAutoChecked" : "menuAuto";
+  return chrome.i18n.getMessage(key) || key;
+}
+
+async function getNoSummary() {
+  try {
+    const got = await chrome.storage.local.get(SUMMARY_KEY);
+    return got[SUMMARY_KEY] === true;
+  } catch {
+    return false;
+  }
+}
+
+async function setNoSummary(off) {
+  await chrome.storage.local.set({ [SUMMARY_KEY]: off });
+}
+
+function summaryTitle(off) {
+  const key = off ? "menuSummaryOffChecked" : "menuSummaryOff";
   return chrome.i18n.getMessage(key) || key;
 }
 
@@ -66,13 +87,19 @@ chrome.action.onClicked.addListener(async (tab) => {
   return injectManual(tab);
 });
 
-// 图标右键菜单：提取模式开关 + 历史记录
+// 图标右键菜单：提取模式开关 + 摘要开关 + 历史记录
 async function buildMenus() {
   await chrome.contextMenus.removeAll();
   const mode = await getMode();
+  const noSummary = await getNoSummary();
   chrome.contextMenus.create({
     id: AUTO_MENU_ID,
     title: modeTitle(mode),
+    contexts: ["action"],
+  });
+  chrome.contextMenus.create({
+    id: SUMMARY_MENU_ID,
+    title: summaryTitle(noSummary),
     contexts: ["action"],
   });
   chrome.contextMenus.create({
@@ -89,6 +116,12 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.contextMenus.onClicked.addListener(async (info) => {
   if (info.menuItemId === HISTORY_MENU_ID) {
     await chrome.tabs.create({ url: chrome.runtime.getURL(HISTORY_URL), active: true });
+    return;
+  }
+  if (info.menuItemId === SUMMARY_MENU_ID) {
+    const off = !(await getNoSummary());
+    await setNoSummary(off);
+    await chrome.contextMenus.update(SUMMARY_MENU_ID, { title: summaryTitle(off) });
     return;
   }
   if (info.menuItemId !== AUTO_MENU_ID) return;

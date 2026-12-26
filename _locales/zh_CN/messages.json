@@ -264,6 +264,8 @@
 
   "menuAutoChecked": { "message": "√ 整页提取" },
   "menuAuto": { "message": "整页提取（点击打开）" },
+  "menuSummaryOffChecked": { "message": "√ 摘要已关闭" },
+  "menuSummaryOff": { "message": "关闭摘要" },
 
   "pickerHint": { "message": "点击要打印的元素 · ↑ 选上级 / ↓ 回到指针 · Esc 退出" },
   "pickerExit": { "message": "退出" },

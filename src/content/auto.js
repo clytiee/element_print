@@ -84,6 +84,17 @@
     return "";
   }
 
+  // 图标右键菜单的「关闭摘要」：关掉后连 Readability 的 meta 摘要也不取（页面上看不见的
+  // meta description 也会被当成摘要，这正是不想要摘要时最该关掉的那一路）
+  async function summaryDisabled() {
+    try {
+      const got = await chrome.storage.local.get("ep:no-summary");
+      return got["ep:no-summary"] === true;
+    } catch {
+      return false;
+    }
+  }
+
   // 摘要直接用 Readability 摘出来的 excerpt（它自己按 og:description / description / JSON-LD
   // 选，都没有时用正文首段兜底并标记 excerptFallback）
   function readabilityExcerpt(article) {
@@ -528,6 +539,7 @@
   async function run() {
     toast(t("detecting"), true);
     const tRun = performance.now();
+    const noExcerpt = await summaryDisabled();
 
     // Readability 会删脚本、改候选节点，先克隆文档，避免动到当前页面
     let article;
@@ -599,8 +611,9 @@
     } catch (err) {
       /* 解析失败就只用启发式 */
     }
-    // 摘要就取 Readability 的 excerpt（首段兜底的那种不算，避免和正文重复）
-    const excerptText = readabilityExcerpt(article);
+    // 摘要就取 Readability 的 excerpt（首段兜底的那种不算，避免和正文重复）；
+    // 右键菜单关掉摘要时整条都不走，摘要译文也不必回页面找
+    const excerptText = noExcerpt ? "" : readabilityExcerpt(article);
     const titleProbe = [];
     let payload;
     try {
@@ -612,7 +625,8 @@
         author: article.byline || "",
         publishedTime: article.publishedTime || "",
         excerpt: excerptText,
-        excerptTrans: readAbstractTranslation() || readExcerptTranslation(excerptText),
+        excerptTrans: noExcerpt ? "" : readAbstractTranslation() || readExcerptTranslation(excerptText),
+        noExcerpt,
         styleRoot: document,
         pageFont: pageFontInfo(titleText, bodySamples, headTexts),
       });
