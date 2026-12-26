@@ -326,6 +326,27 @@
   margin: 0 0 1.2em;
 }
 
+/* 卡片头部：原站头像浮在名字/统计左边，class 洗净后要显式摆回去 */
+.ep-body [data-ep-headsheet] {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75em;
+}
+
+.ep-body [data-ep-avatar] {
+  flex: 0 0 auto;
+}
+
+.ep-body [data-ep-avatar] img {
+  display: block;
+  border-radius: 50%;
+}
+
+.ep-body [data-ep-headsheet] > *:not([data-ep-avatar]) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* 统计行（「32篇诗文」「350条名句」）原本是竖排的两个胶囊，卡片里并成一行 */
 .ep-body [data-ep-stats] {
   display: flex;

@@ -26,6 +26,7 @@
     "href", "src", "alt", "title", "colspan", "rowspan", "start", "reversed",
     "value", "datetime", "lang", "dir", "cite", "scope", "width", "height",
     "data-ep-display", "data-ep-prelude", "data-ep-stats", "data-ep-stat",
+    "data-ep-headsheet", "data-ep-avatar",
   ]);
 
   // 抽取前只内嵌开头这几张（题图、正文第一张），其余保留外链，预览打开后由浏览器自己慢慢加载：
@@ -2032,14 +2033,23 @@
     },
   ];
 
-  // 返回可直接拼在正文开头的 HTML；不适用时返回 ""
-  function sitePrelude(contentText, contentHtml) {
-    let rule = null;
+  function siteRule() {
     try {
-      rule = SITE_PRELUDE_RULES.find((r) => r.host.test(location.hostname)) || null;
+      return SITE_PRELUDE_RULES.find((r) => r.host.test(location.hostname)) || null;
     } catch {
-      return "";
+      return null;
     }
+  }
+
+  // 交给 Readability 之前要整块摘走的选择器（摘走 = 不参与打分，正文里也不会留碎片）
+  function siteStripSelectors() {
+    const rule = siteRule();
+    return rule ? rule.selectors.slice() : [];
+  }
+
+  // 返回可直接拼在正文开头的 HTML；不适用时返回 ""
+  function sitePrelude() {
+    const rule = siteRule();
     if (!rule) return "";
 
     for (const sel of rule.selectors) {
@@ -2064,32 +2074,6 @@
         n.replaceWith(p);
       });
 
-      // 正文里可能已经收了这张卡片的一部分（折叠态本来就能收进来，或者只收了简介那段），
-      // 整块再插一遍就重复了。所以逐段去重：正文里已有的段落从卡片里删掉，
-      // 剩下的头像、名字、篇数名句照旧插；连剩余部分正文里也有，就整块不插
-      const squash = (s) => String(s || "").replace(/\s+/g, "");
-      const body = squash(contentText);
-      if (body) {
-        clone.querySelectorAll("p").forEach((p) => {
-          const t = squash(p.textContent);
-          if (t.length >= 12 && body.includes(t.slice(0, 40))) p.remove();
-        });
-      }
-      const rest = normText(clone.textContent);
-      if (rest.length < 12) continue;
-      if (body && body.includes(squash(rest).slice(0, 10))) continue;
-
-      // 图片也要去重：正文已经收了同一张（头像这种最容易重），卡片里就别再放一份
-      const html = String(contentHtml || "");
-      if (html) {
-        const base = document.baseURI || location.href;
-        clone.querySelectorAll("img").forEach((img) => {
-          const raw = img.getAttribute("src") || "";
-          if (!raw) return;
-          if (html.includes(raw) || html.includes(absUrl(raw, base))) img.remove();
-        });
-      }
-
       cleanAttributes(clone);
       // 「32篇诗文」「350条名句」原本是两个带样式的胶囊 div，class 洗干净后就成了两个块、
       // 竖着排。打标记让 CSS 把它们并成一行（标记属性在 KEEP_ATTRS 里，后面几轮清洗不会掉）
@@ -2105,6 +2089,13 @@
           pills.forEach((p) => p.setAttribute("data-ep-stat", ""));
         }
       }
+      // 头像在原站是浮在名字/统计左边的；class 洗掉后只剩两个 div，会竖排。
+      // 给头像容器和它的父容器打标记，CSS 把这一行恢复成「头像靠左、文字靠右」
+      const avatar = clone.querySelector('img[src*="authorImg"], img[width="52"]');
+      if (avatar && avatar.parentElement && avatar.parentElement.parentElement) {
+        avatar.parentElement.parentElement.setAttribute("data-ep-headsheet", "");
+        avatar.parentElement.setAttribute("data-ep-avatar", "");
+      }
       const wrap = document.createElement("div");
       wrap.setAttribute("data-ep-prelude", "");
       wrap.appendChild(clone);
@@ -2113,5 +2104,12 @@
     return "";
   }
 
-  window.ElementPrintExtract = { extract, savePayload, leadImage, findTitleNode, sitePrelude };
+  window.ElementPrintExtract = {
+    extract,
+    savePayload,
+    leadImage,
+    findTitleNode,
+    sitePrelude,
+    siteStripSelectors,
+  };
 })();

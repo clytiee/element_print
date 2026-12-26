@@ -542,9 +542,19 @@
     const noExcerpt = await summaryDisabled();
 
     // Readability 会删脚本、改候选节点，先克隆文档，避免动到当前页面
+    const docClone = document.cloneNode(true);
+    // 站点适配：这类头部块（作者卡片）在交给 Readability 之前就整块摘走，
+    // 让它既不参与打分、也不会在正文里留下碎片（头像、朗读条这些半截内容）
+    try {
+      window.ElementPrintExtract.siteStripSelectors().forEach((sel) => {
+        docClone.querySelectorAll(sel).forEach((node) => node.remove());
+      });
+    } catch (err) {
+      /* 站点规则失败就当没这条规则 */
+    }
     let article;
     try {
-      article = new window.Readability(document.cloneNode(true), {
+      article = new window.Readability(docClone, {
         // Readability 默认会清掉正文里所有 class；翻译插件正是靠 class 标记译文节点，
         // 清掉就认不出译文了，所以把这些标记类加进保留白名单
         classesToPreserve: TRANS_MARK_CLASSES,
@@ -560,14 +570,10 @@
 
     const holder = document.createElement("div");
     holder.innerHTML = article.content;
-    // 少数站点（古文岛/古诗文网的作者页）把作者卡片放在正文容器之外，展开全文后必然被
-    // Readability 的兄弟合并阈值排除。这类只能按站点单独摘，整块拼回正文最前
+    // 上面已经把这类头部块从 Readability 的输入里摘走，这里再把清洗过的整块拼回正文最前
     let preludeUsed = false;
     try {
-      const prelude = window.ElementPrintExtract.sitePrelude(
-        article.textContent || "",
-        article.content || ""
-      );
+      const prelude = window.ElementPrintExtract.sitePrelude();
       if (prelude) {
         holder.insertAdjacentHTML("afterbegin", prelude);
         preludeUsed = true;
