@@ -2373,8 +2373,7 @@ function runReplace() {
   if (!find) {
     flashHint(t("findEmpty"));
     return;
-  }
-  let count = 0;
+  }  let count = 0;
   if (biActive()) {
     biEditTargets().forEach((col) => {
       count += replaceInNode(col, find, repl);
@@ -2391,6 +2390,113 @@ function runReplace() {
   refreshWordCount();
   fit();
   closeReplacePanel();
+  if (count) rememberReplace(find, repl).catch(() => {});
+}
+
+/* ---------- 本站记住的替换：编辑时在格式栏下面一行做快捷按钮 ---------- */
+
+const REPLACE_MEM_KEY = "ep:replace-memory";
+const REPLACE_MEM_MAX = 20;
+let replaceMem = []; // [{ find, repl }]，最新的在前
+
+function replaceHost() {
+  try {
+    return new URL((state.payload && state.payload.sourceUrl) || "").hostname;
+  } catch {
+    return "";
+  }
+}
+
+async function loadReplaceMem() {
+  replaceMem = [];
+  const host = replaceHost();
+  if (!host) return;
+  try {
+    const got = await chrome.storage.local.get(REPLACE_MEM_KEY);
+    const map = (got[REPLACE_MEM_KEY] && typeof got[REPLACE_MEM_KEY] === "object") ? got[REPLACE_MEM_KEY] : {};
+    const list = Array.isArray(map[host]) ? map[host] : [];
+    replaceMem = list.filter((e) => e && e.find).slice(0, REPLACE_MEM_MAX);
+  } catch {
+    replaceMem = [];
+  }
+}
+
+async function saveReplaceMem() {
+  const host = replaceHost();
+  if (!host) return;
+  try {
+    const got = await chrome.storage.local.get(REPLACE_MEM_KEY);
+    const map = (got[REPLACE_MEM_KEY] && typeof got[REPLACE_MEM_KEY] === "object") ? got[REPLACE_MEM_KEY] : {};
+    if (replaceMem.length) map[host] = replaceMem;
+    else delete map[host];
+    await chrome.storage.local.set({ [REPLACE_MEM_KEY]: map });
+  } catch {
+    /* 存不下就算了，不影响本次替换 */
+  }
+}
+
+// 同一对「查找→替换」合并成一条并提到最前，超过 20 条截断
+async function rememberReplace(find, repl) {
+  if (!find) return;
+  replaceMem = replaceMem.filter((e) => !(e.find === find && e.repl === repl));
+  replaceMem.unshift({ find, repl });
+  replaceMem = replaceMem.slice(0, REPLACE_MEM_MAX);
+  await saveReplaceMem();
+  renderReplaceBar();
+}
+
+const REPLACE_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><text x="1" y="12" font-size="9" fill="currentColor">A</text><path d="M6.4 8h3.4M8.4 5.6L10.8 8L8.4 10.4" stroke="currentColor" fill="none" stroke-width="1.1"/><text x="11" y="12" font-size="9" fill="currentColor">B</text></svg>`;
+
+function renderReplaceBar() {
+  const bar = $("replaceBar");
+  if (!bar) return;
+  const label = (item) => `${item.find} → ${item.repl || t("replaceDeleted")}`;
+  bar.innerHTML = "";
+  if (!replaceMem.length) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  // 行首说明 + 就地清空：「快捷编辑（清空）：」，后面才是图标
+  const caption = document.createElement("span");
+  caption.className = "ep-format__caption";
+  caption.appendChild(document.createTextNode(t("replaceMemCaption")));
+  caption.appendChild(document.createTextNode(t("replaceMemOpen")));
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.className = "ep-format__clear";
+  clear.id = "replaceMemClear";
+  clear.textContent = t("replaceMemClearInline");
+  clear.title = t("replaceMemClear");
+  clear.setAttribute("aria-label", t("replaceMemClear"));
+  clear.addEventListener("click", () => {
+    replaceMem = [];
+    saveReplaceMem()
+      .then(renderReplaceBar)
+      .catch(() => renderReplaceBar());
+  });
+  caption.appendChild(clear);
+  caption.appendChild(document.createTextNode(t("replaceMemClose")));
+  caption.appendChild(document.createTextNode(t("replaceMemCaptionTail")));
+  bar.appendChild(caption);
+  replaceMem.forEach((item, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ep-fmt";
+    btn.dataset.idx = String(i);
+    btn.innerHTML = REPLACE_ICON;
+    btn.title = label(item);
+    btn.setAttribute("aria-label", label(item));
+    btn.addEventListener("click", () => applyRemembered(item));
+    bar.appendChild(btn);
+  });
+}
+
+// 点一下即执行：填进面板的输入框再走同一条替换流程
+function applyRemembered(item) {
+  $("replaceFind").value = item.find;
+  $("replaceRepl").value = item.repl;
+  runReplace();
 }
 
 function applyFormat(cmd) {
@@ -5953,6 +6059,10 @@ async function init() {
 
   state.payload = payload;
   chrome.storage.local.remove(STORAGE_KEY).catch(() => {});
+  // 本站记住的替换：一进预览就显示（不依赖编辑模式），没有记录时整行隐藏
+  loadReplaceMem()
+    .then(renderReplaceBar)
+    .catch(() => {});
   // 读过 payload 后重填字体下拉，才能在「网页原字体」后面标出本页真正的字体名
   fillFontSelects();
 
